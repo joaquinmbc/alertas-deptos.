@@ -1,0 +1,32 @@
+2026-12-12 16:20:51 Inicio ML BARRIDO COMPLETO
+2026-12-12 16:20:51 Error en https://inmuebles.mercadolibre.com.ar/departamentos/venta/1-ambiente/capital-federal/recoleta/_OrderId_PRICE_NoIndex_True (intento 1): la pagina no trae datos (cambio de estructura o bloqueo)
+2026-12-12 16:21:01 Error en https://inmuebles.mercadolibre.com.ar/departamentos/venta/1-ambiente/capital-federal/recoleta/_OrderId_PRICE_NoIndex_True (intento 2): la pagina no trae datos (cambio de estructura o bloqueo)
+2026-12-12 16:21:21 Error en https://inmuebles.mercadolibre.com.ar/departamentos/venta/1-ambiente/capital-federal/recoleta/_OrderId_PRICE_NoIndex_True (intento 3): la pagina no trae datos (cambio de estructura o bloqueo)
+2026-12-12 16:21:51 FALLO (1 seguidos): No pude leer https://inmuebles.mercadolibre.com.ar/departamentos/venta/1-ambiente/capital-federal/recoleta/_OrderId_PRICE_NoIndex_True
+Traceback (most recent call last):
+  File "/home/runner/work/alertas-deptos./alertas-deptos./alertas_deptos.py", line 484, in correr
+    items = barrido(page, completo)
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/alertas-deptos./alertas-deptos./alertas_deptos.py", line 192, in barrido
+    it, tot = recorrer(page, u, vistos)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/alertas-deptos./alertas-deptos./alertas_deptos.py", line 162, in recorrer
+    data = abrir_pagina(page, url)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/alertas-deptos./alertas-deptos./alertas_deptos.py", line 151, in abrir_pagina
+    raise RuntimeError(f"No pude leer {url}")
+RuntimeError: No pude leer https://inmuebles.mercadolibre.com.ar/departamentos/venta/1-ambiente/capital-federal/recoleta/_OrderId_PRICE_NoIndex_True
+
+2026-12-12 16:21:51 Inicio Zonaprop
+2026-12-12 16:22:07 FALLO Zonaprop (1 seguidos): Cloudflare bloqueo Zonaprop
+Traceback (most recent call last):
+  File "/home/runner/work/alertas-deptos./alertas-deptos./alertas_deptos.py", line 429, in correr_zonaprop
+    items = barrido_zp(page, con, primera)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/alertas-deptos./alertas-deptos./alertas_deptos.py", line 291, in barrido_zp
+    items = [i for i in abrir_zp(page, url) if i["id"] not in vistos]
+                        ^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/alertas-deptos./alertas-deptos./alertas_deptos.py", line 266, in abrir_zp
+    raise Bloqueado("Cloudflare bloqueo Zonaprop")
+Bloqueado: Cloudflare bloqueo Zonaprop
+
