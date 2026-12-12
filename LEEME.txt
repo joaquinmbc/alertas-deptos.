@@ -20,9 +20,7 @@ OPCION A - EN LA NUBE (corre con la PC apagada, gratis) -> RECOMENDADA
 6. Pestaña Actions -> "Alertas deptos MeLi" -> "Run workflow".
    La primera corrida tarda 20-40 min y te manda un resumen por Telegram.
    Despues corre sola cada 2 horas.
-Si Mercado Libre bloquea a GitHub, te llega un aviso por Telegram.
-En ese caso hay que sumar un proxy residencial (secret PROXY_URL,
-formato http://usuario:clave@host:puerto).
+Si Mercado Libre o Zonaprop no responden desde GitHub, usar la OPCION B.
 
 OPCION B - EN TU PC (solo corre con la PC prendida)
 ===================================================================

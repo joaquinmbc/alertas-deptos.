@@ -141,7 +141,7 @@ def abrir_pagina(page, url):
                 raise Bloqueado(page.url)
             data = page.evaluate(JS_EXTRAER)
             if data is None:
-                raise RuntimeError("la pagina no trae datos (cambio de estructura o bloqueo)")
+                raise RuntimeError(f"la pagina no trae datos. url={page.url} titulo={page.title()!r}")
             return data
         except Bloqueado:
             raise
@@ -477,6 +477,11 @@ def correr(forzar_completo=False):
             timezone_id="America/Argentina/Buenos_Aires",
             viewport={"width": 1366, "height": 900}, **extra)
         page = ctx.new_page()
+        if meta_get(con, "telegram_ok") is None:
+            if telegram("✅ Conexión con Telegram OK. Las alertas de deptos van a llegar acá."):
+                meta_set(con, "telegram_ok", ahora.isoformat())
+            else:
+                log("No pude mandar a Telegram: revisar TELEGRAM_TOKEN y TELEGRAM_CHAT_ID")
         try:
             if "mercadolibre" not in CFG.get("fuentes", ["mercadolibre", "zonaprop"]):
                 raise SystemExit
