@@ -1,8 +1,9 @@
 name: Alertas deptos MeLi
 
 on:
-  schedule:
-    - cron: "7 */2 * * *"   # cada 2 horas (hora UTC, minuto 7)
+  # schedule desactivado: Mercado Libre y Zonaprop bloquean los servidores de GitHub
+  # schedule:
+  #   - cron: "7 */2 * * *"
   workflow_dispatch:         # boton "Run workflow" para correrlo a mano
   push:                      # corre tambien cuando cambia el codigo
     branches: [main]
