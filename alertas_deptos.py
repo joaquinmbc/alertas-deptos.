@@ -450,6 +450,10 @@ def correr_zonaprop(con, page, ahora, mep):
 def correr(forzar_completo=False):
     from playwright.sync_api import sync_playwright
 
+    tok = str(CFG.get("telegram_token", ""))
+    if not tok or "PEGAR" in tok or "PEGAR" in str(CFG.get("telegram_chat_id", "PEGAR")):
+        log("Telegram sin configurar: no corro (asi no se pierden avisos). Carga TELEGRAM_TOKEN y TELEGRAM_CHAT_ID.")
+        return
     con = db()
     ahora = datetime.now()
     ult = meta_get(con, "ultimo_completo")
