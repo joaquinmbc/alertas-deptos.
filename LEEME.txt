@@ -1,0 +1,65 @@
+ALERTAS DE DEPARTAMENTOS - MERCADO LIBRE (Recoleta + Barrio Norte, < USD 2.100/m2, < 100 m2 totales)
+===================================================================
+
+OPCION A - EN LA NUBE (corre con la PC apagada, gratis) -> RECOMENDADA
+===================================================================
+1. Crear el bot de Telegram:
+   - En Telegram buscá @BotFather -> /newbot -> elegí un nombre.
+   - Te da un TOKEN (tipo 123456:ABC...). No se lo pases a nadie.
+   - Mandale cualquier mensaje a tu bot nuevo.
+   - Abrí en el navegador: https://api.telegram.org/botTOKEN/getUpdates
+     (reemplazá TOKEN). Buscá "chat":{"id": NUMERO  -> ese es tu chat_id.
+2. Creá una cuenta en https://github.com (gratis).
+3. Creá un repositorio nuevo (New repository), PUBLICO, ej. "alertas-deptos".
+   (Publico = minutos de ejecucion ilimitados. El token NO queda a la vista.)
+4. "Add file" -> "Upload files": subí TODO el contenido de esta carpeta,
+   incluida la carpeta .github (si no se ve, activá "mostrar archivos ocultos").
+5. Settings -> Secrets and variables -> Actions -> New repository secret:
+   - TELEGRAM_TOKEN   = tu token
+   - TELEGRAM_CHAT_ID = tu chat_id
+6. Pestaña Actions -> "Alertas deptos MeLi" -> "Run workflow".
+   La primera corrida tarda 20-40 min y te manda un resumen por Telegram.
+   Despues corre sola cada 2 horas.
+Si Mercado Libre bloquea a GitHub, te llega un aviso por Telegram.
+En ese caso hay que sumar un proxy residencial (secret PROXY_URL,
+formato http://usuario:clave@host:puerto).
+
+OPCION B - EN TU PC (solo corre con la PC prendida)
+===================================================================
+INSTALACION (una sola vez)
+1. Si no tenes Python: bajalo de https://www.python.org/downloads/
+   y al instalar marca "Add python.exe to PATH".
+2. Doble clic en instalar.bat (tarda unos minutos, baja un navegador Chromium).
+
+TELEGRAM
+3. En Telegram habla con @BotFather -> /newbot -> te da un TOKEN.
+4. Abri config.json con el Bloc de notas y pega el token en "telegram_token".
+5. Mandale cualquier mensaje a tu bot nuevo.
+6. Doble clic en obtener_chat_id.bat -> copia el numero en "telegram_chat_id".
+7. Doble clic en probar_telegram.bat -> te tiene que llegar "Prueba OK".
+
+PRIMERA CORRIDA
+8. Doble clic en ejecutar.bat. La primera vez hace un barrido completo de
+   Recoleta y Barrio Norte (unos 5.200 avisos): tarda entre 20 y 40 minutos. Al terminar
+   te manda un resumen con los 10 mas baratos por m2.
+   Desde ahi corre solo cada 2 horas y avisa solo NUEVOS y BAJAS DE PRECIO.
+
+COMO FUNCIONA
+- Cada 2 horas: revisa "Publicados hoy" en Mercado Libre.
+- Una vez por dia: barrido completo (detecta bajas de precio).
+- Confirma la superficie entrando a la ficha de cada candidato.
+- Avisos en pesos: se convierten a dolar MEP (dolarapi.com).
+- Si falla 2 veces seguidas (bloqueo o cambio de la pagina) te avisa por Telegram.
+
+CONFIGURACION (config.json)
+- "barrios": ["recoleta", "barrio-norte"]
+- "umbral_usd_m2": 2100
+- "metrica_m2": "cubierta" o "total"
+- "max_m2_totales": 100  -> solo avisa deptos de menos de 100 m2 totales (0 = sin tope)
+- "precio_min_usd": descarta precios mal cargados (ej. USD 2.000).
+- "usd_m2_sospechoso": por debajo de esto marca "revisar datos".
+
+IMPORTANTE
+- La PC tiene que estar prendida (no suspendida) para que corra.
+- Registro de lo que hace: log.txt. Base de avisos vistos: avisos.db.
+- Para frenar todo: desinstalar_tarea.bat

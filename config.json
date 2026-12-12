@@ -1,0 +1,14 @@
+{
+  "telegram_token": "PEGAR_TOKEN_DEL_BOT",
+  "telegram_chat_id": "PEGAR_CHAT_ID",
+  "barrios": ["recoleta", "barrio-norte"],
+  "umbral_usd_m2": 2100,
+  "metrica_m2": "cubierta",
+  "max_m2_totales": 100,
+  "precio_min_usd": 15000,
+  "usd_m2_sospechoso": 900,
+  "horas_entre_barridos_completos": 20,
+  "pausa_min_seg": 3,
+  "pausa_max_seg": 7,
+  "proxy": ""
+}
