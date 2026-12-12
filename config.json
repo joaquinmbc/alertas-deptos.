@@ -1,4 +1,5 @@
 {
+  "fuentes": ["mercadolibre", "zonaprop"],
   "telegram_token": "PEGAR_TOKEN_DEL_BOT",
   "telegram_chat_id": "PEGAR_CHAT_ID",
   "barrios": ["recoleta", "barrio-norte"],
@@ -10,5 +11,6 @@
   "horas_entre_barridos_completos": 20,
   "pausa_min_seg": 3,
   "pausa_max_seg": 7,
+  "zonaprop_paginas_max": 8,
   "proxy": ""
 }

@@ -1,4 +1,4 @@
-ALERTAS DE DEPARTAMENTOS - MERCADO LIBRE (Recoleta + Barrio Norte, < USD 2.100/m2, < 100 m2 totales)
+ALERTAS DE DEPARTAMENTOS - MERCADO LIBRE + ZONAPROP (Recoleta + Barrio Norte, < USD 2.100/m2, < 100 m2 totales)
 ===================================================================
 
 OPCION A - EN LA NUBE (corre con la PC apagada, gratis) -> RECOMENDADA
@@ -45,13 +45,18 @@ PRIMERA CORRIDA
    Desde ahi corre solo cada 2 horas y avisa solo NUEVOS y BAJAS DE PRECIO.
 
 COMO FUNCIONA
-- Cada 2 horas: revisa "Publicados hoy" en Mercado Libre.
+- Cada 2 horas: revisa "Publicados hoy" en Mercado Libre y los mas recientes
+  de Zonaprop (hasta encontrar una pagina entera ya vista).
 - Una vez por dia: barrido completo (detecta bajas de precio).
 - Confirma la superficie entrando a la ficha de cada candidato.
 - Avisos en pesos: se convierten a dolar MEP (dolarapi.com).
 - Si falla 2 veces seguidas (bloqueo o cambio de la pagina) te avisa por Telegram.
+  Mercado Libre y Zonaprop fallan por separado: si uno se bloquea, el otro sigue.
+- Zonaprop: avisa publicaciones nuevas. Las bajas de precio solo se detectan en Mercado Libre.
 
 CONFIGURACION (config.json)
+- "fuentes": ["mercadolibre", "zonaprop"]
+- "zonaprop_paginas_max": 8  -> paginas de 30 avisos que revisa por barrio
 - "barrios": ["recoleta", "barrio-norte"]
 - "umbral_usd_m2": 2100
 - "metrica_m2": "cubierta" o "total"

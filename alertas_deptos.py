@@ -1,5 +1,5 @@
 """
-Alertas de departamentos baratos por m2 (y de menos de X m2 totales) en Mercado Libre Inmuebles.
+Alertas de departamentos baratos por m2 (y de menos de X m2 totales) en Mercado Libre y Zonaprop.
 
 - Cada corrida revisa "Publicados hoy" (rapido).
 - Una vez por dia hace un barrido completo (detecta bajas de precio y lo que se haya perdido).
@@ -203,9 +203,9 @@ def barrido(page, completo):
 
 def m2_de_card(attrs):
     for t in attrs:
-        m = re.search(r"([\d.,]+)\s*m²\s*(cubiertos|totales)", t)
+        m = re.search(r"([\d.,]+)\s*m²\s*(cubiertos|totales|cub\.|tot\.)", t)
         if m:
-            return num(m.group(1)), m.group(2)
+            return num(m.group(1)), "cubiertos" if m.group(2).startswith("cub") else "totales"
     return None, None
 
 
@@ -225,6 +225,97 @@ def detalle(page, url):
         if m:
             out["publicado"] = m.group(0)
         m = re.search(r"Expensas\s*\$?\s*([\d.,]+)", txt)
+        if m:
+            out["expensas"] = m.group(1)
+        return out
+    except Exception as e:
+        log(f"No pude leer detalle {url}: {e}")
+        return {}
+
+
+# ---------------------------------------------------------------- Zonaprop
+ZP = "https://www.zonaprop.com.ar"
+JS_ZP = r"""
+() => {
+  const cards = [...document.querySelectorAll('[data-qa="posting PROPERTY"]')];
+  const g = (c, q) => { const e = c.querySelector(`[data-qa="${q}"]`); return e ? e.innerText.trim() : ''; };
+  return { title: document.title, items: cards.map(c => {
+    const loc = c.querySelector('[data-qa="POSTING_CARD_LOCATION"]');
+    const dir = loc && loc.previousElementSibling ? loc.previousElementSibling.innerText.trim() : '';
+    return { id: 'ZP' + c.dataset.id, url: location.origin + (c.dataset.toPosting || '').split('?')[0],
+      precio: g(c, 'POSTING_CARD_PRICE'),
+      attrs: g(c, 'POSTING_CARD_FEATURES').split('\n').map(s => s.trim()).filter(Boolean),
+      location: [dir, loc ? loc.innerText.trim() : ''].filter(Boolean).join(', ') };
+  }) };
+}
+"""
+
+
+def es_cloudflare(page):
+    t = (page.title() or "").lower()
+    return "just a moment" in t or "un momento" in t or "attention required" in t
+
+
+def abrir_zp(page, url):
+    for intento in range(3):
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            if es_cloudflare(page):  # el desafio de Cloudflare a veces se resuelve solo en unos segundos
+                page.wait_for_timeout(15000)
+                if es_cloudflare(page):
+                    raise Bloqueado("Cloudflare bloqueo Zonaprop")
+            data = page.evaluate(JS_ZP)
+            if not data["items"] and "propiedades" not in (data["title"] or "").lower() \
+                    and "departamentos" not in (data["title"] or "").lower():
+                raise RuntimeError(f"pagina sin avisos: {data['title']}")
+            for i in data["items"]:
+                i["fuente"] = "Zonaprop"
+                m = re.match(r"(USD|U\$S|\$)\s*([\d.]+)", i["precio"])
+                i["currency"] = ("ARS" if m.group(1) == "$" else "USD") if m else None
+                i["price"] = num(m.group(2)) if m else None
+            return data["items"]
+        except Bloqueado:
+            raise
+        except Exception as e:
+            log(f"Error en {url} (intento {intento + 1}): {e}")
+            time.sleep(10 * (intento + 1))
+    raise RuntimeError(f"No pude leer {url}")
+
+
+def barrido_zp(page, con, primera):
+    """Lee los avisos mas recientes hasta encontrar una pagina entera ya vista."""
+    todos, vistos = [], set()
+    for b in CFG["barrios"]:
+        for n in range(1, CFG.get("zonaprop_paginas_max", 8) + 1):
+            url = f"{ZP}/departamentos-venta-{b}-orden-publicado-descendente" + ("" if n == 1 else f"-pagina-{n}") + ".html"
+            items = [i for i in abrir_zp(page, url) if i["id"] not in vistos]
+            if not items:
+                break
+            vistos.update(i["id"] for i in items)
+            ya = sum(1 for i in items if con.execute("SELECT 1 FROM avisos WHERE id=?", (i["id"],)).fetchone())
+            todos += items
+            log(f"Zonaprop {b} pag {n}: {len(items)} avisos, {ya} ya vistos")
+            pausa()
+            if not primera and ya == len(items):
+                break
+    return todos
+
+
+def detalle_zp(page, url):
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        if es_cloudflare(page):
+            page.wait_for_timeout(15000)
+        txt = page.inner_text("body")
+        out = {}
+        for clave, et in (("cubierta", "cub"), ("total", "tot")):
+            m = re.search(r"([\d.,]+)\s*m²\s*" + et + r"\.", txt)
+            if m:
+                out[clave] = num(m.group(1))
+        m = re.search(r"\n(\d+) años\n", txt)
+        if m:
+            out["antiguedad"] = m.group(1) + " años"
+        m = re.search(r"Expensas\s*\$\s*([\d.]+)", txt)
         if m:
             out["expensas"] = m.group(1)
         return out
@@ -255,15 +346,105 @@ def armar_mensaje(it, usd, d, usd_m2, m2_usado, tipo, motivo):
         sup.append(f"{d['cubierta']:.0f} m² cub.")
     if d.get("total"):
         sup.append(f"{d['total']:.0f} m² tot.")
-    return (f"🏠 <b>{motivo}: USD {fmt(usd_m2)}/m²</b> ({tipo}){aviso_raro}\n"
+    return (f"🏠 <b>{motivo}: USD {fmt(usd_m2)}/m²</b> ({tipo}) · {it.get('fuente', 'Mercado Libre')}{aviso_raro}\n"
             f"💵 USD {fmt(usd)}" + (" (convertido desde $)" if it.get("currency") == "ARS" else "") + "\n"
             f"📐 {' | '.join(sup) or f'{m2_usado:.0f} m²'}\n"
             f"🛏 {html.escape(' | '.join(a for a in it['attrs'] if 'm²' not in a))}\n"
             f"📍 {html.escape(it['location'])}\n"
             + (f"🗓 {d['publicado']}\n" if d.get("publicado") else "")
+            + (f"🏛 Antigüedad: {d['antiguedad']}\n" if d.get("antiguedad") else "")
             + (f"Expensas: ${d['expensas']}\n" if d.get("expensas") else "")
             + ("ℹ️ El aviso no informa m² totales\n" if d.get("sin_total") else "")
             + f"{it['url'].split('#')[0]}")
+
+
+def procesar(con, page, items, ahora, primera, mep, detalle_fn):
+    """Guarda los avisos y devuelve (candidatos, resumen, enviados)."""
+    umbral = CFG["umbral_usd_m2"]
+    metrica = CFG["metrica_m2"]
+    alertas, resumen = [], []
+    for it in items:
+        usd = precio_usd(it, mep)
+        m2c, tipo_c = m2_de_card(it["attrs"])
+        previo = con.execute("SELECT alertado_precio, primera_vez FROM avisos WHERE id=?", (it["id"],)).fetchone()
+        con.execute("""INSERT INTO avisos(id,url,precio_usd,m2_card,tipo_m2,primera_vez,ultima_vez,alertado_precio)
+            VALUES(?,?,?,?,?,?,?,NULL) ON CONFLICT(id) DO UPDATE SET
+            precio_usd=excluded.precio_usd, ultima_vez=excluded.ultima_vez""",
+                    (it["id"], it["url"], usd, m2c, tipo_c, ahora.isoformat(), ahora.isoformat()))
+        if not usd or not m2c or usd < CFG["precio_min_usd"] or not (15 <= m2c <= 3000):
+            continue
+        # Filtro previo con la superficie de la tarjeta.
+        # Si la tarjeta muestra "totales" y la metrica es "cubierta", el USD/m2 real solo puede ser mayor.
+        margen = 1.6 if (metrica == "total" and tipo_c == "cubiertos") else 1.0
+        if usd / m2c >= umbral * margen:
+            continue
+        # Tope de superficie total: si la tarjeta ya muestra >= tope (cubierta o total), el total no puede ser menor
+        if CFG.get("max_m2_totales") and m2c >= CFG["max_m2_totales"]:
+            continue
+        ya_alertado = previo and previo[0] is not None and usd >= previo[0] * 0.995
+        if ya_alertado:
+            continue
+        motivo = "NUEVO" if not previo else "BAJÓ DE PRECIO"
+        alertas.append((it, usd, m2c, tipo_c, motivo))
+    con.commit()
+
+    # Confirmo con la ficha del aviso (superficie cubierta y total)
+    enviados = 0
+    for it, usd, m2c, tipo_c, motivo in alertas:
+        pausa()
+        d = detalle_fn(page, it["url"])
+        card_tipo = "cubierta" if tipo_c == "cubiertos" else "total"
+        otra = "total" if metrica == "cubierta" else "cubierta"
+        m2, tipo = d.get(metrica) or (m2c if card_tipo == metrica else None), metrica
+        if not m2:  # el aviso no informa la superficie elegida: uso la otra
+            m2, tipo = d.get(otra) or m2c, otra
+        if not m2:
+            continue
+        tope = CFG.get("max_m2_totales")
+        total_conocido = d.get("total") or (m2c if tipo_c == "totales" else None)
+        if tope and ((total_conocido and total_conocido >= tope) or (d.get("cubierta") or 0) >= tope):
+            con.execute("UPDATE avisos SET alertado_precio=? WHERE id=?", (usd, it["id"]))
+            con.commit()
+            continue
+        if tope and not total_conocido:
+            d["sin_total"] = True
+        usd_m2 = usd / m2
+        con.execute("UPDATE avisos SET alertado_precio=? WHERE id=?", (usd, it["id"]))
+        con.commit()
+        if usd_m2 >= umbral:
+            continue
+        if primera:
+            resumen.append((usd_m2, it, usd, d, m2, tipo))
+        else:
+            if telegram(armar_mensaje(it, usd, d, usd_m2, m2, tipo, motivo)):
+                enviados += 1
+
+    return alertas, resumen, enviados
+
+
+def correr_zonaprop(con, page, ahora, mep):
+    primera = meta_get(con, "zp_inicializado") is None
+    try:
+        log("Inicio Zonaprop")
+        items = barrido_zp(page, con, primera)
+        alertas, resumen, enviados = procesar(con, page, items, ahora, primera, mep, detalle_zp)
+        if primera:
+            resumen.sort(key=lambda x: x[0])
+            telegram(f"✅ <b>Zonaprop activado</b>: en los avisos más recientes hay {len(resumen)} que cumplen. "
+                     f"Te paso los 5 más baratos; desde ahora solo los nuevos.")
+            for usd_m2, it, usd, d, m2, tipo in resumen[:5]:
+                telegram(armar_mensaje(it, usd, d, usd_m2, m2, tipo, "YA PUBLICADO"))
+                time.sleep(1)
+            meta_set(con, "zp_inicializado", ahora.isoformat())
+        meta_set(con, "zp_fallos_seguidos", 0)
+        log(f"Zonaprop OK. Leidos {len(items)}, candidatos {len(alertas)}, alertas enviadas {enviados}")
+    except Exception as e:
+        fallos = int(meta_get(con, "zp_fallos_seguidos", 0)) + 1
+        meta_set(con, "zp_fallos_seguidos", fallos)
+        log(f"FALLO Zonaprop ({fallos} seguidos): {e}\n{traceback.format_exc()}")
+        if fallos == 2 or fallos % 6 == 0:
+            telegram(f"⚠️ <b>Zonaprop falló {fallos} veces seguidas</b> (Mercado Libre sigue funcionando).\n"
+                     f"Motivo: {str(e)[:300]}")
 
 
 def correr(forzar_completo=False):
@@ -293,75 +474,22 @@ def correr(forzar_completo=False):
             viewport={"width": 1366, "height": 900}, **extra)
         page = ctx.new_page()
         try:
-            log(f"Inicio {'BARRIDO COMPLETO' if completo else 'publicados hoy'}")
+            if "mercadolibre" not in CFG.get("fuentes", ["mercadolibre", "zonaprop"]):
+                raise SystemExit
+            log(f"Inicio ML {'BARRIDO COMPLETO' if completo else 'publicados hoy'}")
             items = barrido(page, completo)
             log(f"{len(items)} avisos leidos")
             if completo and len(items) < 100:
                 raise RuntimeError(f"Barrido completo trajo solo {len(items)} avisos: posible bloqueo o cambio de ML")
 
-            alertas, resumen = [], []
-            for it in items:
-                usd = precio_usd(it, mep)
-                m2c, tipo_c = m2_de_card(it["attrs"])
-                previo = con.execute("SELECT alertado_precio, primera_vez FROM avisos WHERE id=?", (it["id"],)).fetchone()
-                con.execute("""INSERT INTO avisos(id,url,precio_usd,m2_card,tipo_m2,primera_vez,ultima_vez,alertado_precio)
-                    VALUES(?,?,?,?,?,?,?,NULL) ON CONFLICT(id) DO UPDATE SET
-                    precio_usd=excluded.precio_usd, ultima_vez=excluded.ultima_vez""",
-                            (it["id"], it["url"], usd, m2c, tipo_c, ahora.isoformat(), ahora.isoformat()))
-                if not usd or not m2c or usd < CFG["precio_min_usd"] or not (15 <= m2c <= 3000):
-                    continue
-                # Filtro previo con la superficie de la tarjeta.
-                # Si la tarjeta muestra "totales" y la metrica es "cubierta", el USD/m2 real solo puede ser mayor.
-                margen = 1.6 if (metrica == "total" and tipo_c == "cubiertos") else 1.0
-                if usd / m2c >= umbral * margen:
-                    continue
-                # Tope de superficie total: si la tarjeta ya muestra >= tope (cubierta o total), el total no puede ser menor
-                if CFG.get("max_m2_totales") and m2c >= CFG["max_m2_totales"]:
-                    continue
-                ya_alertado = previo and previo[0] is not None and usd >= previo[0] * 0.995
-                if ya_alertado:
-                    continue
-                motivo = "NUEVO" if not previo else "BAJÓ DE PRECIO"
-                alertas.append((it, usd, m2c, tipo_c, motivo))
-            con.commit()
-
-            # Confirmo con la ficha del aviso (superficie cubierta y total)
-            enviados = 0
-            for it, usd, m2c, tipo_c, motivo in alertas:
-                pausa()
-                d = detalle(page, it["url"])
-                card_tipo = "cubierta" if tipo_c == "cubiertos" else "total"
-                otra = "total" if metrica == "cubierta" else "cubierta"
-                m2, tipo = d.get(metrica) or (m2c if card_tipo == metrica else None), metrica
-                if not m2:  # el aviso no informa la superficie elegida: uso la otra
-                    m2, tipo = d.get(otra) or m2c, otra
-                if not m2:
-                    continue
-                tope = CFG.get("max_m2_totales")
-                total_conocido = d.get("total") or (m2c if tipo_c == "totales" else None)
-                if tope and ((total_conocido and total_conocido >= tope) or (d.get("cubierta") or 0) >= tope):
-                    con.execute("UPDATE avisos SET alertado_precio=? WHERE id=?", (usd, it["id"]))
-                    con.commit()
-                    continue
-                if tope and not total_conocido:
-                    d["sin_total"] = True
-                usd_m2 = usd / m2
-                con.execute("UPDATE avisos SET alertado_precio=? WHERE id=?", (usd, it["id"]))
-                con.commit()
-                if usd_m2 >= umbral:
-                    continue
-                if primera:
-                    resumen.append((usd_m2, it, usd, d, m2, tipo))
-                else:
-                    if telegram(armar_mensaje(it, usd, d, usd_m2, m2, tipo, motivo)):
-                        enviados += 1
+            alertas, resumen, enviados = procesar(con, page, items, ahora, primera, mep, detalle)
 
             if primera:
                 resumen.sort(key=lambda x: x[0])
                 txt = (f"✅ <b>Alertas activadas</b> ({', '.join(CFG['barrios'])})\n"
                        f"Hoy hay {len(resumen)} avisos en Mercado Libre por debajo de USD {umbral}/m² ({metrica})"
                        + (f" y de menos de {CFG['max_m2_totales']} m² totales" if CFG.get("max_m2_totales") else "") + ".\n"
-                       f"Desde ahora te aviso solo los nuevos y las bajas de precio.\n\nLos 10 más baratos:")
+                       "Desde ahora te aviso solo los nuevos y las bajas de precio.\n\nLos 10 más baratos:")
                 telegram(txt)
                 for usd_m2, it, usd, d, m2, tipo in resumen[:10]:
                     telegram(armar_mensaje(it, usd, d, usd_m2, m2, tipo, "YA PUBLICADO"))
@@ -371,15 +499,18 @@ def correr(forzar_completo=False):
                 meta_set(con, "ultimo_completo", ahora.isoformat())
             meta_set(con, "fallos_seguidos", 0)
             log(f"Fin OK. Candidatos {len(alertas)}, alertas enviadas {enviados}")
+        except SystemExit:
+            pass
         except Exception as e:
             fallos = int(meta_get(con, "fallos_seguidos", 0)) + 1
             meta_set(con, "fallos_seguidos", fallos)
             log(f"FALLO ({fallos} seguidos): {e}\n{traceback.format_exc()}")
             if fallos == 2 or fallos % 6 == 0:
                 telegram(f"⚠️ <b>El scraper de Mercado Libre falló {fallos} veces seguidas.</b>\n"
-                         f"Motivo: {str(e)[:300]}\nRevisá log.txt en la carpeta AlertasDeptos.")
-        finally:
-            ctx.close()
+                         f"Motivo: {str(e)[:300]}\nRevisá log.txt en el repositorio.")
+        if "zonaprop" in CFG.get("fuentes", ["mercadolibre", "zonaprop"]):
+            correr_zonaprop(con, page, ahora, mep)
+        ctx.close()
 
 
 if __name__ == "__main__":
